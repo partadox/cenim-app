@@ -58,6 +58,9 @@ return [
         'committee'   => ['label' => 'Committee',   'code' => 'COM'],
         'workshop'    => ['label' => 'Workshop',    'code' => 'WSH'],
         'award'       => ['label' => 'Award',       'code' => 'AWD'],
+        'reviewer'    => ['label' => 'Reviewer',    'code' => 'REV'],
+        'keynote'     => ['label' => 'Keynote Speaker', 'code' => 'KEY'],
+        'invited'     => ['label' => 'Invited Speaker', 'code' => 'INV'],
     ],
 
     // Semua library front-end dari CDN dengan versi terpin.

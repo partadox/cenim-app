@@ -64,52 +64,158 @@
         new bootstrap.Modal(document.getElementById('deleteCertModal')).show();
     });
 
-    // ── Pencarian penerima penghargaan ──────────────────────────────────────
-    var input = document.getElementById('award_author');
-    var hidden = document.getElementById('award_author_id');
-    var box = document.getElementById('awardSuggestions');
+    // ── Modal "Issue certificate" ───────────────────────────────────────────
+    var TYPES = {
+        author:      { subject: 'Paper title', help: 'Filled automatically with the paper title when you pick an author from the database.', required: true, csv: 'the paper title (or give paper_id)' },
+        presenter:   { subject: 'Paper title', help: 'Filled automatically with the paper title when you pick an author from the database.', required: true, csv: 'the paper title (or give paper_id)' },
+        participant: { subject: null, csv: 'not used' },
+        committee:   { subject: 'Role in the committee', help: 'e.g. Publication Chair. Filled automatically when you pick a committee member.', required: true, csv: 'the committee role' },
+        workshop:    { subject: 'Workshop name', help: 'e.g. Computer Vision Workshop.', required: true, csv: 'the workshop name' },
+        award:       { subject: 'Award title', help: 'e.g. Best Paper Award or Best Presenter (Online). Pick the person from the database (or give paper_id in the CSV) so the paper title appears.', required: true, csv: 'the award title' },
+        reviewer:    { subject: null, csv: 'not used' },
+        keynote:     { subject: 'Title of the speech', help: 'The title of the keynote speech.', required: true, csv: 'the title of the speech' },
+        invited:     { subject: 'Workshop or session name', help: 'e.g. Computer Vision Workshop or Parallel Session 1 (Physical Room 1).', required: true, csv: 'the workshop or session name' }
+    };
+    var HINTS = {
+        author: 'Author of a paper.', presenter: 'Presenter of a paper.', participant: 'Non-presenter participant.',
+        committee: 'Committee member.', workshop: 'Workshop participant.', award: 'Award, e.g. Best Paper or Best Presenter.',
+        reviewer: 'Reviewer of CENIM 2026 papers.', keynote: 'Keynote speaker.', invited: 'Invited speaker of a workshop or a session.'
+    };
+
+    var typeSelect = document.getElementById('issueType');
+    var sourceInput = document.getElementById('issueSource');
+    var subjectInput = document.getElementById('issueSubject');
+    var personQuery = document.getElementById('personQuery');
+    var personRef = document.getElementById('personRef');
+    var personResults = document.getElementById('personResults');
+    var personChosen = document.getElementById('personChosen');
+    var lastPick = null;
     var timer = null;
 
-    function clearBox() { box.innerHTML = ''; }
+    function applyType() {
+        var t = TYPES[typeSelect.value] || TYPES.author;
+        document.getElementById('issueTypeHint').textContent = HINTS[typeSelect.value] || '';
+        document.getElementById('subjectWrap').style.display = t.subject ? '' : 'none';
+        if (t.subject) {
+            document.getElementById('subjectLabel').textContent = t.subject;
+            document.getElementById('subjectHelp').textContent = t.help
+                + (sourceInput.value === 'csv' ? ' For CSV import this is the default for rows with an empty subject.' : '');
+            var optional = sourceInput.value !== 'manual' && (typeSelect.value === 'author' || typeSelect.value === 'presenter' || typeSelect.value === 'committee');
+            document.getElementById('subjectStar').style.display = optional || sourceInput.value === 'csv' ? 'none' : '';
+        }
+        document.getElementById('csvSubjectNote').textContent = t.csv;
+        if (lastPick) { fillSubject(lastPick); }
+    }
 
-    input?.addEventListener('input', function () {
-        hidden.value = '';
-        var term = this.value.trim();
+    function fillSubject(row) {
+        var type = typeSelect.value;
+        var auto = (row.kind === 'Author' && (type === 'author' || type === 'presenter'))
+            || (row.kind === 'Committee' && type === 'committee');
+        if (auto) { subjectInput.value = row.subject; }
+    }
+
+    function setSource(source) {
+        sourceInput.value = source;
+        document.querySelectorAll('#issueModal [data-source]').forEach(function (b) {
+            b.className = 'btn ' + (b.dataset.source === source ? 'btn-navy' : 'btn-outline-secondary');
+        });
+        document.querySelectorAll('#issueModal [data-pane]').forEach(function (pane) {
+            pane.style.display = pane.dataset.pane === source ? '' : 'none';
+        });
+        applyType();
+    }
+
+    document.querySelectorAll('#issueModal [data-source]').forEach(function (b) {
+        b.addEventListener('click', function () { setSource(b.dataset.source); });
+    });
+    typeSelect?.addEventListener('change', applyType);
+
+    function clearResults() { personResults.innerHTML = ''; }
+
+    personQuery?.addEventListener('input', function () {
         clearTimeout(timer);
-
-        if (term.length < 2) { clearBox(); return; }
-
+        var term = personQuery.value.trim();
+        if (term.length < 2) { clearResults(); return; }
         timer = setTimeout(function () {
             var body = new FormData();
             body.append('csrf_token', window.CENIM.csrf);
             body.append('q', term);
-
-            fetch(window.CENIM.apiUrl + 'author-search.php', {
-                method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
+            fetch(window.CENIM.apiUrl + 'person-search.php', { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.json(); })
                 .then(function (json) {
-                    clearBox();
-                    (json.results || []).forEach(function (row) {
+                    clearResults();
+                    var rows = json.results || [];
+                    if (!rows.length) {
+                        personResults.innerHTML = '<div class="list-group-item text-muted py-1" style="font-size:12px">No match. Use the Manual tab instead.</div>';
+                        return;
+                    }
+                    rows.forEach(function (row) {
                         var item = document.createElement('button');
                         item.type = 'button';
                         item.className = 'list-group-item list-group-item-action py-1';
                         item.style.fontSize = '12.5px';
-                        item.textContent = row.paper_id + ' — ' + row.name;
+                        var badge = document.createElement('span');
+                        badge.className = 'cn-badge cn-badge-draft me-1';
+                        badge.textContent = row.kind;
+                        var name = document.createElement('b');
+                        name.textContent = row.name;
+                        var info = document.createElement('div');
+                        info.className = 'text-muted';
+                        info.style.fontSize = '11.5px';
+                        info.textContent = [row.info, row.affiliation].filter(Boolean).join(' · ');
+                        item.append(badge, name, info);
                         item.addEventListener('click', function () {
-                            input.value = row.paper_id + ' — ' + row.name;
-                            hidden.value = row.id;
-                            clearBox();
+                            lastPick = row;
+                            personRef.value = row.ref;
+                            personQuery.value = '';
+                            personChosen.style.display = '';
+                            personChosen.textContent = '';
+                            var chosen = document.createElement('div');
+                            chosen.innerHTML = '<i class="fa-solid fa-user-check me-1 text-success"></i>';
+                            var n = document.createElement('b'); n.textContent = row.name;
+                            var m = document.createElement('span'); m.className = 'text-muted ms-1';
+                            m.textContent = '(' + row.kind + (row.info ? ' · ' + row.info : '') + ')';
+                            chosen.append(n, m);
+                            personChosen.append(chosen);
+                            clearResults();
+                            fillSubject(row);
                         });
-                        box.appendChild(item);
+                        personResults.appendChild(item);
                     });
                 })
-                .catch(function () { clearBox(); });
+                .catch(clearResults);
         }, 250);
     });
 
     document.addEventListener('click', function (event) {
-        if (!box.contains(event.target) && event.target !== input) { clearBox(); }
+        if (personResults && !personResults.contains(event.target) && event.target !== personQuery) { clearResults(); }
     });
+
+    document.getElementById('csvTemplate')?.addEventListener('click', function (event) {
+        event.preventDefault();
+        var csv = 'name,affiliation,email,subject,paper_id\r\n'
+            + 'Tri Rahajoeningroem,Institut Teknologi Sepuluh Nopember,,Best Paper Award,1571353845\r\n'
+            + 'Laras Sucimingtyas,Institut Teknologi Sepuluh Nopember,laras@example.com,,\r\n';
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+        link.download = 'certificate-recipients-template.csv';
+        link.click();
+    });
+
+    document.getElementById('issueForm')?.addEventListener('submit', function (event) {
+        var t = TYPES[typeSelect.value] || {};
+        var source = sourceInput.value;
+        var msg = '';
+        if (source === 'database' && !personRef.value) { msg = 'Choose a person from the search results.'; }
+        if (source === 'manual' && document.getElementById('manualName').value.trim().length < 2) { msg = 'Please write the name.'; }
+        if (source === 'csv' && !document.querySelector('#issueModal input[name="csv"]').files.length) { msg = 'Please choose a CSV file.'; }
+        if (!msg && t.subject && t.required && source !== 'csv' && subjectInput.value.trim() === ''
+            && !(source === 'database' && lastPick && ((lastPick.kind === 'Author' && (typeSelect.value === 'author' || typeSelect.value === 'presenter')) || (lastPick.kind === 'Committee' && typeSelect.value === 'committee')))) {
+            msg = 'Please fill in: ' + t.subject + '.';
+        }
+        if (msg) { event.preventDefault(); cnToast(msg, 'error'); }
+    });
+
+    setSource('database');
 })();
 </script>

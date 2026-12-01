@@ -69,7 +69,15 @@ final class CertificateTemplateRepo
             return $existing;
         }
 
+        // Jenis baru ikut memakai gambar latar template lain di edisi ini (mis. Award).
+        $background = Db::value(
+            'SELECT background_file_id FROM certificate_templates WHERE edition_id = ? AND background_file_id IS NOT NULL
+             ORDER BY (type = \'award\') DESC, id LIMIT 1',
+            [$editionId]
+        );
+
         $id = Db::insert('certificate_templates', [
+            'background_file_id' => $background !== null ? (int) $background : null,
             'edition_id'  => $editionId,
             'type'        => $type,
             'name'        => (string) (cfg('certificate_types.' . $type . '.label') ?? ucfirst($type)) . ' certificate',
@@ -215,85 +223,89 @@ final class CertificateTemplateRepo
     }
 
     /**
-     * Tata letak bawaan (persen halaman, orientasi landscape).
-     * Cukup rapi untuk langsung dipakai tanpa gambar latar.
+     * Tata letak bawaan (persen halaman, landscape) bergaya CENIM 2026, sama untuk
+     * semua jenis: judul "Certificate", nomor, nama + garis emas, "From" instansi,
+     * nama peran besar, judul paper / sesi bila ada, keterangan konferensi,
+     * tanggal + "General Chair,", tanda tangan chair dari Settings, QR & kode.
+     *
+     * Per jenis yang berbeda hanya kalimatnya:
+     *   reason  → baris sebelum peran       role    → teks peran (null = isi subject)
+     *   lead    → baris sebelum judul       subject → kind isi judul (subject/paper/null)
      */
     public static function defaultFields(string $type): array
     {
-        if ($type === 'award') {
-            return self::awardFields();
-        }
+        $spec = self::TYPE_TEXT[$type] ?? self::TYPE_TEXT['author'];
 
-        $heading = match ($type) {
-            'presenter'   => 'CERTIFICATE OF PRESENTATION',
-            'participant' => 'CERTIFICATE OF PARTICIPATION',
-            'workshop'    => 'CERTIFICATE OF PARTICIPATION',
-            'committee'   => 'CERTIFICATE OF APPRECIATION',
-            'award'       => 'CERTIFICATE OF ACHIEVEMENT',
-            default       => 'CERTIFICATE OF PUBLICATION',
-        };
-
-        $intro = match ($type) {
-            'committee' => 'is awarded to',
-            'award'     => 'is proudly presented to',
-            default     => 'is presented to',
-        };
-
-        $forLine = match ($type) {
-            'presenter'   => 'for presenting the paper entitled',
-            'participant' => 'for participating in the conference',
-            'workshop'    => 'for participating in the workshop',
-            'committee'   => 'for the dedication and contribution as',
-            'award'       => 'in recognition of',
-            default       => 'as the author of the paper entitled',
-        };
-
-        return [
-            ['key' => 'heading',  'kind' => 'text',    'label' => 'Heading',        'value' => $heading, 'x' => 50, 'y' => 24, 'size' => 24, 'bold' => true,  'align' => 'C', 'color' => '#003981', 'width' => 80],
-            ['key' => 'number',   'kind' => 'number',  'label' => 'Certificate number', 'value' => 'No.', 'x' => 50, 'y' => 32, 'size' => 10, 'bold' => false, 'align' => 'C', 'color' => '#6b7893', 'width' => 60],
-            ['key' => 'intro',    'kind' => 'text',    'label' => 'Intro line',     'value' => $intro,   'x' => 50, 'y' => 38, 'size' => 12, 'bold' => false, 'align' => 'C', 'color' => '#6b7893', 'width' => 70],
-            ['key' => 'name',     'kind' => 'name',    'label' => 'Recipient name', 'value' => '',       'x' => 50, 'y' => 44, 'size' => 26, 'bold' => true,  'align' => 'C', 'color' => '#101e41', 'width' => 80],
-            ['key' => 'affiliation', 'kind' => 'affiliation', 'label' => 'Affiliation', 'value' => '', 'x' => 50, 'y' => 52, 'size' => 12, 'bold' => false, 'align' => 'C', 'color' => '#3d4a66', 'width' => 75],
-            ['key' => 'for_line', 'kind' => 'text',    'label' => 'Reason line',    'value' => $forLine, 'x' => 50, 'y' => 59, 'size' => 11, 'bold' => false, 'align' => 'C', 'color' => '#6b7893', 'width' => 70],
-            ['key' => 'subject',  'kind' => 'subject', 'label' => 'Paper / award',  'value' => '',       'x' => 50, 'y' => 65, 'size' => 13, 'bold' => true,  'align' => 'C', 'color' => '#101e41', 'width' => 72],
-            ['key' => 'date',     'kind' => 'date',    'label' => 'Issue date',     'value' => '',       'x' => 50, 'y' => 78, 'size' => 10, 'bold' => false, 'align' => 'C', 'color' => '#6b7893', 'width' => 60],
-            ['key' => 'code',     'kind' => 'code',    'label' => 'Verification code', 'value' => '',    'x' => 22, 'y' => 92, 'size' => 8,  'bold' => false, 'align' => 'C', 'color' => '#6b7893', 'width' => 30],
-            ['key' => 'qr',       'kind' => 'qr',      'label' => 'QR code',        'value' => '',       'x' => 22, 'y' => 80, 'size' => 20, 'bold' => false, 'align' => 'C', 'color' => '#000000', 'width' => 20],
-            ['key' => 'signature', 'kind' => 'signature', 'label' => 'Signature',    'value' => '',       'x' => 78, 'y' => 73, 'size' => 42, 'bold' => false, 'align' => 'C', 'color' => '#000000', 'width' => 42],
-            ['key' => 'signatory', 'kind' => 'text',    'label' => 'Signatory',      'value' => '',       'x' => 78, 'y' => 86, 'size' => 10, 'bold' => true,  'align' => 'C', 'color' => '#101e41', 'width' => 40],
-        ];
+        return self::styledFields($spec);
     }
 
-    /**
-     * Tata letak Award (mis. Best Paper / Best Presenter), dirancang untuk gambar
-     * latar CENIM 2026 (logo di atas, bidang tengah terang).
-     * subject = nama penghargaan yang ditulis admin, paper = judul paper penerima.
-     */
-    private static function awardFields(): array
+    /** Kalimat per jenis sertifikat (lihat defaultFields). */
+    public const TYPE_TEXT = [
+        'author'      => ['intro' => 'This certificate is awarded to', 'reason' => 'for the contribution as', 'role' => 'Author',
+                          'lead' => 'of the paper entitled:', 'subject' => 'subject'],
+        'presenter'   => ['intro' => 'This certificate is awarded to', 'reason' => 'for the contribution as', 'role' => 'Presenter',
+                          'lead' => 'of the paper entitled:', 'subject' => 'subject'],
+        'participant' => ['intro' => 'This certificate is awarded to', 'reason' => 'for the participation as', 'role' => 'Participant',
+                          'lead' => null, 'subject' => null],
+        'committee'   => ['intro' => 'This certificate is awarded to', 'reason' => 'for the dedication and contribution as', 'role' => null,
+                          'lead' => null, 'subject' => 'subject'],
+        'workshop'    => ['intro' => 'This certificate is awarded to', 'reason' => 'for participating in the', 'role' => null,
+                          'lead' => null, 'subject' => 'subject'],
+        'award'       => ['intro' => 'This certificate is proudly awarded to', 'reason' => 'in recognition of the', 'role' => null,
+                          'lead' => 'for the paper entitled:', 'subject' => 'paper'],
+        'reviewer'    => ['intro' => 'This certificate is awarded to', 'reason' => 'in appreciation of the valuable contribution as', 'role' => 'Reviewer',
+                          'lead' => null, 'subject' => null],
+        'keynote'     => ['intro' => 'This certificate is proudly awarded to', 'reason' => 'in appreciation of the contribution as', 'role' => 'Keynote Speaker',
+                          'lead' => 'with the speech entitled:', 'subject' => 'subject'],
+        'invited'     => ['intro' => 'This certificate is proudly awarded to', 'reason' => 'in appreciation of the contribution as', 'role' => 'Invited Speaker',
+                          'lead' => 'in the', 'subject' => 'subject'],
+    ];
+
+    private static function styledFields(array $t): array
     {
         $f = static fn (string $key, string $kind, string $label, string $value, float $y, int $size, bool $bold, string $color, float $width, string $font = 'sans', float $x = 50, bool $hidden = false): array
             => compact('key', 'kind', 'label', 'value', 'x', 'y', 'size', 'bold', 'color', 'width', 'font', 'hidden') + ['align' => 'C'];
 
-        return [
+        $hasLead = $t['lead'] !== null;
+        // Tanpa judul paper/sesi di bawah peran → keterangan konferensi naik.
+        $confY = $hasLead ? 66.6 : 58.6;
+
+        $fields = [
             $f('heading', 'text', 'Heading', 'Certificate', 13.2, 58, true, '#033A80', 80, 'serif'),
             $f('number', 'number', 'Certificate number', 'No.', 25.6, 11, false, '#33415C', 70),
-            $f('intro', 'text', 'Intro line', 'This certificate is proudly awarded to', 28.6, 13, false, '#33415C', 80),
+            $f('intro', 'text', 'Intro line', (string) $t['intro'], 28.6, 13, false, '#33415C', 80),
             $f('name', 'name', 'Recipient name', '', 31.6, 36, true, '#0B1A3E', 88),
             $f('gold_line', 'line', 'Gold line', '', 40.7, 14, false, '#F2B417', 53),
             $f('affiliation', 'affiliation', 'Affiliation', 'From', 42.4, 13, false, '#0B1A3E', 86),
-            $f('for_line', 'text', 'Reason line', 'in recognition of the', 47.4, 12, false, '#33415C', 70),
-            $f('subject', 'subject', 'Award title', '', 50.0, 23, true, '#033A80', 86),
-            $f('paper_line', 'text', 'Paper line', 'for the paper entitled:', 55.8, 12, false, '#33415C', 70),
-            $f('paper', 'paper', 'Paper title', '', 58.4, 15, true, '#0B1A3E', 77),
-            $f('conference', 'text', 'Conference', 'The 7th International Conference on Computer Engineering, Network, and Intelligent Multimedia (CENIM 2026)', 66.6, 11, false, '#0B1A3E', 88),
-            $f('venue', 'text', 'Venue', 'Hybrid Conference, 24-25 November 2026, Banyuwangi, Indonesia', 69.6, 11, false, '#33415C', 80),
+            $f('for_line', 'text', 'Reason line', (string) $t['reason'], 47.4, 12, false, '#33415C', 80),
+        ];
+
+        if ($t['role'] !== null) {
+            // Peran tetap (Author, Reviewer, ...) besar; subject (judul) di bawahnya.
+            $fields[] = $f('role', 'text', 'Role', (string) $t['role'], 50.0, 23, true, '#033A80', 86);
+            if ($hasLead) {
+                $fields[] = $f('paper_line', 'text', 'Title line', (string) $t['lead'], 55.8, 12, false, '#33415C', 70);
+                $fields[] = $f('subject', (string) $t['subject'], 'Paper / session title', '', 58.4, 15, true, '#0B1A3E', 77);
+            }
+        } else {
+            // Peran dari subject (nama penghargaan, jabatan panitia, judul workshop).
+            $fields[] = $f('subject', 'subject', 'Award / role / workshop', '', 50.0, 23, true, '#033A80', 86);
+            if ($hasLead) {
+                $fields[] = $f('paper_line', 'text', 'Title line', (string) $t['lead'], 55.8, 12, false, '#33415C', 70);
+                $fields[] = $f('paper', (string) $t['subject'], 'Paper title', '', 58.4, 15, true, '#0B1A3E', 77);
+            }
+        }
+
+        return array_merge($fields, [
+            $f('conference', 'text', 'Conference', 'The 7th International Conference on Computer Engineering, Network, and Intelligent Multimedia (CENIM 2026)', $confY, 11, false, '#0B1A3E', 88),
+            $f('venue', 'text', 'Venue', 'Hybrid Conference, 24-25 November 2026, Banyuwangi, Indonesia', $confY + 3.0, 11, false, '#33415C', 80),
             $f('place_date', 'text', 'Place and date', "Banyuwangi, 25 November 2026\nGeneral Chair,", 74.2, 11, false, '#33415C', 50),
-            $f('date', 'date', 'Issue date', '', 74.2, 11, false, '#33415C', 50, 'sans', 50, true),
+            $f('date', 'date', 'Issue date', 'Banyuwangi, Indonesia', 74.2, 11, false, '#33415C', 50, 'sans', 50, true),
             ['key' => 'signature', 'kind' => 'signature', 'label' => 'Signature', 'value' => '', 'x' => 50, 'y' => 78.2, 'size' => 40, 'bold' => false, 'align' => 'C', 'color' => '#000000', 'width' => 40, 'font' => 'sans', 'hidden' => false],
             $f('signatory', 'text', 'Signatory', '', 86.4, 11, true, '#0B1A3E', 40),
             ['key' => 'qr', 'kind' => 'qr', 'label' => 'QR code', 'value' => '', 'x' => 14, 'y' => 71, 'size' => 22, 'bold' => false, 'align' => 'C', 'color' => '#000000', 'width' => 22, 'font' => 'sans', 'hidden' => false],
             $f('code', 'code', 'Verification code', '', 82.2, 7, false, '#33415C', 24, 'sans', 14),
-        ];
+        ]);
     }
 
     /** Bersihkan & batasi nilai field dari editor sebelum disimpan. */

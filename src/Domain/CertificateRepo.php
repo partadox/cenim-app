@@ -9,7 +9,8 @@ use Cenim\Core\Db;
 use Cenim\Core\Numbering;
 
 /**
- * Sertifikat: author, presenter, participant, committee, award.
+ * Sertifikat: author, presenter, participant, committee, workshop, award,
+ * reviewer, keynote speaker, invited speaker.
  *
  * Prinsipnya on-demand: baris sertifikat (beserta kode verifikasinya) dibuat
  * saat pertama kali dibutuhkan — baik oleh author yang mengunduh maupun oleh
@@ -23,6 +24,105 @@ final class CertificateRepo
     public const TYPE_COMMITTEE   = 'committee';
     public const TYPE_WORKSHOP    = 'workshop';
     public const TYPE_AWARD       = 'award';
+    public const TYPE_REVIEWER    = 'reviewer';
+    public const TYPE_KEYNOTE     = 'keynote';
+    public const TYPE_INVITED     = 'invited';
+
+    /** Jenis yang diterbitkan manual oleh admin (bukan dari data registrasi/panitia). */
+    public const MANUAL_TYPES = [self::TYPE_AWARD, self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+
+    /** Jenis manual yang penerimanya ditulis bebas (bukan dipilih dari author). */
+    public const PERSON_TYPES = [self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+
+    public static function isManual(string $type): bool
+    {
+        return in_array($type, self::MANUAL_TYPES, true);
+    }
+
+    /** Kolom CSV untuk import penerima sertifikat (field => alias header, huruf kecil). */
+    public const CSV_COLUMNS = [
+        'name'        => ['name', 'nama', 'full name', 'recipient', 'recipient name'],
+        'affiliation' => ['affiliation', 'afiliasi', 'institution', 'instansi', 'university'],
+        'email'       => ['email', 'e-mail', 'mail'],
+        'subject'     => ['subject', 'title', 'judul', 'award', 'role', 'session', 'workshop', 'paper title', 'speech title'],
+        'paper_id'    => ['paper_id', 'paper id', 'paperid', 'edas id', '#'],
+    ];
+
+    /** Jenis yang subjeknya wajib diisi saat diterbitkan manual. */
+    public const SUBJECT_REQUIRED = [self::TYPE_AUTHOR, self::TYPE_PRESENTER, self::TYPE_COMMITTEE, self::TYPE_WORKSHOP,
+        self::TYPE_AWARD, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+
+    /** Jenis yang tidak memakai subjek sama sekali. */
+    public const SUBJECT_NONE = [self::TYPE_PARTICIPANT, self::TYPE_REVIEWER];
+
+    /**
+     * Terbitkan satu sertifikat jenis apa pun dari form "Issue certificate"
+     * (manual, pilih dari database, atau baris CSV).
+     *
+     * $r: name, affiliation, email, subject, ref_type (paper_author|committee|speaker|manual), ref_id.
+     * Subjek kosong diisi otomatis: judul paper (author/presenter), peran panitia (committee).
+     * Dilewati bila orang yang sama sudah punya sertifikat jenis ini dengan subjek yang sama.
+     *
+     * @return array{certificate:?array<string,mixed>, created:bool, error:?string}
+     */
+    public static function issueCustom(int $editionId, string $type, array $r): array
+    {
+        $refType = (string) ($r['ref_type'] ?? 'manual');
+        $refId   = (int) ($r['ref_id'] ?? 0) > 0 ? (int) $r['ref_id'] : null;
+        if ($refId === null) {
+            $refType = 'manual';
+        }
+        $name    = trim((string) ($r['name'] ?? ''));
+        $subject = trim((string) ($r['subject'] ?? ''));
+
+        if ($subject === '' && $refType === 'paper_author' && in_array($type, [self::TYPE_AUTHOR, self::TYPE_PRESENTER], true)) {
+            $subject = (string) (Db::value(
+                'SELECT a.paper_title FROM paper_authors pa JOIN authors a ON a.id = pa.author_id WHERE pa.id = ?',
+                [$refId]
+            ) ?? '');
+        }
+        if ($subject === '' && $refType === 'committee' && $type === self::TYPE_COMMITTEE) {
+            $subject = (string) (Db::value('SELECT role FROM committee WHERE id = ?', [$refId]) ?? '');
+        }
+        if (in_array($type, self::SUBJECT_NONE, true)) {
+            $subject = '';
+        }
+
+        if (mb_strlen($name) < 2) {
+            return ['certificate' => null, 'created' => false, 'error' => 'name is empty'];
+        }
+        if ($subject === '' && in_array($type, self::SUBJECT_REQUIRED, true)) {
+            return ['certificate' => null, 'created' => false, 'error' => 'subject is empty'];
+        }
+
+        $existing = $refType === 'manual'
+            ? Db::one(
+                "SELECT * FROM certificates WHERE edition_id = ? AND type = ? AND recipient_ref_type = 'manual'
+                 AND LOWER(recipient_name) = LOWER(?) AND IFNULL(subject_title, '') = ? LIMIT 1",
+                [$editionId, $type, $name, $subject]
+            )
+            : Db::one(
+                "SELECT * FROM certificates WHERE edition_id = ? AND type = ? AND recipient_ref_type = ? AND recipient_ref_id = ?
+                 AND IFNULL(subject_title, '') = ? LIMIT 1",
+                [$editionId, $type, $refType, $refId, $subject]
+            );
+        if ($existing !== null) {
+            return ['certificate' => $existing, 'created' => false, 'error' => 'already issued'];
+        }
+
+        $email = trim((string) ($r['email'] ?? ''));
+
+        return ['certificate' => self::insertRow([
+            'edition_id'            => $editionId,
+            'type'                  => $type,
+            'recipient_name'        => $name,
+            'recipient_email'       => filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null,
+            'recipient_affiliation' => $r['affiliation'] ?? null,
+            'recipient_ref_type'    => $refType,
+            'recipient_ref_id'      => $refId,
+            'subject_title'         => $subject !== '' ? $subject : null,
+        ]), 'created' => true, 'error' => null];
+    }
 
     /** @return array<int,string> */
     public static function types(): array
@@ -250,6 +350,12 @@ final class CertificateRepo
             return $existing;
         }
 
+        return self::insertRow($data);
+    }
+
+    /** Sisipkan satu baris sertifikat (kode verifikasi + nomor) tanpa cek duplikat. */
+    private static function insertRow(array $data): array
+    {
         $editionId = (int) $data['edition_id'];
         $type      = (string) $data['type'];
         $template  = CertificateTemplateRepo::ensure($editionId, $type);
@@ -390,8 +496,8 @@ final class CertificateRepo
             return array_map(static fn (array $row): array => self::committeeRecipient($row), CommitteeRepo::all($editionId));
         }
 
-        if ($type === self::TYPE_AWARD) {
-            return []; // penghargaan hanya diterbitkan manual satu per satu
+        if (self::isManual($type)) {
+            return []; // award, reviewer, keynote, invited: diterbitkan manual oleh admin
         }
 
         if ($type === self::TYPE_WORKSHOP) {
@@ -560,7 +666,7 @@ final class CertificateRepo
         $pending = [];
 
         foreach (self::types() as $type) {
-            if ($type === self::TYPE_AWARD) {
+            if (self::isManual($type)) {
                 $pending[$type] = 0;
                 continue;
             }

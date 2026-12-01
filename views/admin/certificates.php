@@ -58,6 +58,12 @@ use Cenim\Domain\CertificateRepo;
                             From the committee list (<?= e((string) $committee) ?> member(s)) — no payment required.
                         <?php elseif ($type === CertificateRepo::TYPE_AWARD): ?>
                             Issued manually per recipient using the form below.
+                        <?php elseif ($type === CertificateRepo::TYPE_REVIEWER): ?>
+                            Issued manually for reviewers (one by one or a pasted list) using the form below.
+                        <?php elseif ($type === CertificateRepo::TYPE_KEYNOTE): ?>
+                            Issued manually for keynote speakers; the subject is the title of the speech.
+                        <?php elseif ($type === CertificateRepo::TYPE_INVITED): ?>
+                            Issued manually for invited speakers of a workshop or session; the subject is the workshop or session name.
                         <?php elseif ($type === CertificateRepo::TYPE_PARTICIPANT): ?>
                             Author marked as presenter of a paid non-presenter registration.
                         <?php elseif ($type === CertificateRepo::TYPE_PRESENTER): ?>
@@ -82,7 +88,7 @@ use Cenim\Domain\CertificateRepo;
                     </form>
 
                     <div class="d-flex flex-wrap gap-1">
-                        <?php if ($type !== CertificateRepo::TYPE_AWARD): ?>
+                        <?php if (!CertificateRepo::isManual($type)): ?>
                             <form method="post" action="<?= e(admin_url('certificate-issue.php')) ?>" class="m-0">
                                 <?= Csrf::field() ?>
                                 <input type="hidden" name="type" value="<?= e($type) ?>">
@@ -112,40 +118,13 @@ use Cenim\Domain\CertificateRepo;
     <?php endforeach; ?>
 </div>
 
-<div class="cn-card mb-3">
-    <div class="cn-card-head">
-        <i class="fa-solid fa-award text-muted"></i>
-        <h2>Issue an award certificate</h2>
-    </div>
-    <div class="cn-card-body">
-        <form method="post" action="<?= e(admin_url('certificate-issue.php')) ?>" class="row g-2 align-items-end">
-            <?= Csrf::field() ?>
-            <input type="hidden" name="type" value="<?= e(CertificateRepo::TYPE_AWARD) ?>">
-            <div class="col-md-4">
-                <label class="form-label" for="award_author" style="font-size:12.5px">Recipient (paper ID / name)</label>
-                <input type="text" class="form-control form-control-sm" id="award_author" name="author_query"
-                       placeholder="Type at least 2 characters…" autocomplete="off">
-                <input type="hidden" name="author_id" id="award_author_id">
-                <div id="awardSuggestions" class="list-group position-absolute" style="z-index:30;max-width:340px"></div>
-            </div>
-            <div class="col-md-5">
-                <label class="form-label" for="award_title" style="font-size:12.5px">Award title</label>
-                <input type="text" class="form-control form-control-sm" id="award_title" name="award_title"
-                       maxlength="190" placeholder="e.g. Best Paper Award — Track: Intelligent Multimedia">
-            </div>
-            <div class="col-md-3">
-                <button type="submit" class="btn btn-sm btn-navy w-100">
-                    <i class="fa-solid fa-plus me-1"></i>Issue award
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <div class="cn-card">
     <div class="cn-card-head flex-wrap">
         <i class="fa-solid fa-list text-muted"></i>
         <h2>Issued certificates</h2>
+        <button type="button" class="btn btn-sm btn-navy ms-2" data-bs-toggle="modal" data-bs-target="#issueModal">
+            <i class="fa-solid fa-plus me-1"></i>Issue certificate
+        </button>
         <div class="ms-auto d-flex flex-wrap gap-2">
             <select id="fType" class="form-select form-select-sm" style="width:auto">
                 <option value="">All types</option>
@@ -177,6 +156,89 @@ use Cenim\Domain\CertificateRepo;
                 </thead>
             </table>
         </div>
+    </div>
+</div>
+
+<!-- Modal: terbitkan sertifikat (jenis apa pun) -->
+<div class="modal fade" id="issueModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" method="post" action="<?= e(admin_url('certificate-issue.php')) ?>" enctype="multipart/form-data" id="issueForm">
+            <?= Csrf::field() ?>
+            <input type="hidden" name="source" id="issueSource" value="database">
+            <div class="modal-header">
+                <h5 class="modal-title" style="font-size:15px"><i class="fa-solid fa-certificate me-1"></i>Issue certificate</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="font-size:13px">
+                <label class="form-label fw-semibold" for="issueType">1. Certificate type</label>
+                <select class="form-select form-select-sm mb-1" id="issueType" name="type">
+                    <?php foreach (CertificateRepo::types() as $type): ?>
+                        <option value="<?= e($type) ?>" <?= $type === CertificateRepo::TYPE_AWARD ? 'selected' : '' ?>><?= e(CertificateRepo::label($type)) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="text-muted mb-3" id="issueTypeHint" style="font-size:12px"></div>
+
+                <div class="fw-semibold mb-1">2. Recipient</div>
+                <div class="btn-group btn-group-sm mb-2" role="group">
+                    <button type="button" class="btn btn-navy" data-source="database"><i class="fa-solid fa-magnifying-glass me-1"></i>From the database</button>
+                    <button type="button" class="btn btn-outline-secondary" data-source="manual"><i class="fa-solid fa-keyboard me-1"></i>Manual</button>
+                    <button type="button" class="btn btn-outline-secondary" data-source="csv"><i class="fa-solid fa-file-csv me-1"></i>Import CSV</button>
+                </div>
+
+                <div data-pane="database">
+                    <div class="position-relative">
+                        <input type="text" class="form-control form-control-sm" id="personQuery" placeholder="Paper ID, name, email, paper title, committee role or speaker (at least 2 characters)…" autocomplete="off">
+                        <div id="personResults" class="list-group position-absolute w-100 shadow-sm" style="z-index:1060;max-height:260px;overflow:auto"></div>
+                    </div>
+                    <input type="hidden" name="person_ref" id="personRef">
+                    <div id="personChosen" class="border rounded px-2 py-1 mt-2" style="display:none;background:#f7f9fc"></div>
+                    <div class="text-muted mt-1" style="font-size:11.5px">Searches all authors and co-authors, non-presenter participants, committee members and keynote speakers in this edition.</div>
+                </div>
+
+                <div data-pane="manual" style="display:none">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label" for="manualName">Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" id="manualName" name="name" maxlength="190" placeholder="Full name without academic titles">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="manualEmail">Email <span class="text-muted">(optional)</span></label>
+                            <input type="email" class="form-control form-control-sm" id="manualEmail" name="email" maxlength="190">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="manualAffiliation">Affiliation</label>
+                            <input type="text" class="form-control form-control-sm" id="manualAffiliation" name="affiliation" maxlength="255">
+                        </div>
+                    </div>
+                </div>
+
+                <div data-pane="csv" style="display:none">
+                    <input type="file" class="form-control form-control-sm" name="csv" accept=".csv,text/csv,text/plain">
+                    <div class="border rounded p-2 mt-2" style="background:#f7f9fc;font-size:12px">
+                        <b>CSV columns</b> (first row is the header; comma, semicolon or tab separated; UTF-8):
+                        <table class="table table-sm mb-1 mt-1" style="font-size:11.5px">
+                            <tr><td><code>name</code></td><td><b>required</b> — full name as it should appear on the certificate</td></tr>
+                            <tr><td><code>affiliation</code></td><td>optional — shown as "From …"</td></tr>
+                            <tr><td><code>email</code></td><td>optional — for your records</td></tr>
+                            <tr><td><code>subject</code></td><td>depends on the type: <span id="csvSubjectNote"></span>. If empty, the "Subject" field below is used.</td></tr>
+                            <tr><td><code>paper_id</code></td><td>optional — EDAS paper ID. When the name matches an author of that paper, the certificate is linked to the author (the paper title appears on Award certificates; Author / Presenter take the paper title as subject).</td></tr>
+                        </table>
+                        Header names in Indonesian also work (nama, afiliasi, judul). Rows that already have the same certificate are skipped.
+                        <a href="#" id="csvTemplate" class="ms-1"><i class="fa-solid fa-download me-1"></i>Download a CSV template</a>
+                    </div>
+                </div>
+
+                <div class="mt-3" id="subjectWrap">
+                    <label class="form-label fw-semibold" for="issueSubject"><span id="subjectLabel">Subject</span> <span class="text-danger" id="subjectStar">*</span></label>
+                    <input type="text" class="form-control form-control-sm" id="issueSubject" name="subject" maxlength="500">
+                    <div class="text-muted mt-1" id="subjectHelp" style="font-size:11.5px"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-navy btn-sm"><i class="fa-solid fa-plus me-1"></i>Issue</button>
+            </div>
+        </form>
     </div>
 </div>
 

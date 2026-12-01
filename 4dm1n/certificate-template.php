@@ -46,16 +46,22 @@ if (is_post()) {
         Response::json(['ok' => true, 'message' => 'Layout saved.']);
     }
 
-    if ($action === 'number_base') {
-        $base = trim((string) input('number_base', ''));
+    if ($action === 'number_base' || $action === 'renumber') {
+        $base    = $action === 'renumber' ? trim((string) ($template['number_base'] ?? '')) : trim((string) input('number_base', ''));
+        $changed = $base !== trim((string) ($template['number_base'] ?? ''));
         CertificateTemplateRepo::setNumberBase((int) $template['id'], $base);
+        $fresh = CertificateTemplateRepo::find((int) $template['id']) ?? [];
 
-        $assigned = CertificateRepo::assignMissingNumbers($editionId, CertificateTemplateRepo::find((int) $template['id']) ?? []);
-        Audit::log('certificate.number_base', ['meta' => ['type' => $type, 'base' => $base, 'assigned' => $assigned]]);
+        // Nomor induk berubah (atau diminta): nomori ulang semua sesuai urutan terbit.
+        $renumbered = ($changed || $action === 'renumber') && $base !== '' ? CertificateRepo::renumberAll($editionId, $fresh) : 0;
+        $assigned   = $renumbered === 0 ? CertificateRepo::assignMissingNumbers($editionId, $fresh) : 0;
+        Audit::log('certificate.number_base', ['meta' => ['type' => $type, 'base' => $base, 'renumbered' => $renumbered, 'assigned' => $assigned]]);
 
         Session::flash('success', $base === ''
             ? 'Number base cleared. New certificates will have no number.'
-            : 'Number base saved.' . ($assigned > 0 ? ' ' . $assigned . ' existing certificate(s) numbered.' : ''));
+            : 'Number base saved. Example: ' . CertificateRepo::formatNumber($base, 1) . '.'
+                . ($renumbered > 0 ? ' ' . $renumbered . ' certificate(s) renumbered in issue order.' : '')
+                . ($assigned > 0 ? ' ' . $assigned . ' existing certificate(s) numbered.' : ''));
         Response::redirect(input('back') === 'template'
             ? admin_url('certificate-template.php?type=' . $type)
             : admin_url('certificates.php'));

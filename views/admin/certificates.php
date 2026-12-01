@@ -83,10 +83,20 @@ use Cenim\Domain\CertificateRepo;
                             <input type="text" class="form-control" name="number_base" maxlength="120"
                                    value="<?= e((string) ($template['number_base'] ?? '')) ?>"
                                    placeholder="e.g. 1234/IT2.VII/HK.01.00/2026">
-                            <button class="btn btn-outline-secondary" type="submit" title="Save — numbers become base-001, base-002, …">
+                            <button class="btn btn-outline-secondary" type="submit" title="Save — XXXX is replaced by the running number (0001, 0002, …); without XXXX the number is added at the end (-001)">
                                 <i class="fa-solid fa-floppy-disk"></i>
                             </button>
+                            <?php if (($template['number_base'] ?? '') !== '' && ($counts[$type] ?? 0) > 0): ?>
+                                <button class="btn btn-outline-secondary" type="submit" name="action" value="renumber"
+                                        title="Renumber all <?= e(CertificateRepo::label($type)) ?> certificates in issue order, starting from 1"
+                                        onclick="return confirm('Renumber all <?= e(CertificateRepo::label($type)) ?> certificates in issue order, starting from 1?')">
+                                    <i class="fa-solid fa-arrow-down-1-9"></i>
+                                </button>
+                            <?php endif; ?>
                         </div>
+                        <?php if (($template['number_base'] ?? '') !== ''): ?>
+                            <div class="text-muted mt-1" style="font-size:11px">e.g. <?= e(CertificateRepo::formatNumber((string) $template['number_base'], 1)) ?></div>
+                        <?php endif; ?>
                     </form>
 
                     <div class="d-flex flex-wrap gap-1">

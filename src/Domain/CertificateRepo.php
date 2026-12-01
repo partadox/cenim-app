@@ -385,9 +385,13 @@ final class CertificateRepo
     }
 
     /**
-     * Nomor sertifikat: nomor induk dari template + "-" + urutan 3 digit
-     * (mis. 1234/IT2.VII/HK.01/2026-001). Urutan terpisah per nomor induk, jadi
-     * mengganti nomor induk memulai lagi dari -001. null bila nomor induk kosong.
+     * Nomor sertifikat dari nomor induk template + urutan. Urutan terpisah per
+     * nomor induk, jadi mengganti nomor induk memulai lagi dari 1.
+     *   - "XXXX" (2+ huruf X berurutan) diganti urutan selebar jumlah X:
+     *     XXXX.1/IT2.IX.5.1.3/B/DL.07/XI/2026 → 0115.1/IT2.IX.5.1.3/B/DL.07/XI/2026
+     *   - "{n}" diganti urutan tanpa nol di depan
+     *   - tanpa penanda: urutan 3 digit ditambahkan di belakang ("…/2026-001")
+     * null bila nomor induk kosong.
      */
     public static function nextNumber(int $editionId, ?array $template): ?string
     {
@@ -396,9 +400,57 @@ final class CertificateRepo
             return null;
         }
 
-        $key = 'certno-' . (string) $template['type'] . '-' . substr(md5($base), 0, 10);
+        return self::formatNumber($base, Numbering::next($editionId, self::numberKey($template)));
+    }
 
-        return $base . '-' . str_pad((string) Numbering::next($editionId, $key), 3, '0', STR_PAD_LEFT);
+    public static function formatNumber(string $base, int $sequence): string
+    {
+        if (str_contains($base, '{n}')) {
+            return str_replace('{n}', (string) $sequence, $base);
+        }
+        if (preg_match('/X{2,}/', $base, $match, PREG_OFFSET_CAPTURE) === 1) {
+            [$run, $offset] = $match[0];
+
+            return substr_replace($base, str_pad((string) $sequence, strlen($run), '0', STR_PAD_LEFT), $offset, strlen($run));
+        }
+
+        return $base . '-' . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+    }
+
+    private static function numberKey(array $template): string
+    {
+        return 'certno-' . (string) $template['type'] . '-' . substr(md5(trim((string) $template['number_base'])), 0, 10);
+    }
+
+    /**
+     * Nomori ulang SEMUA sertifikat satu jenis sesuai urutan terbit, mulai dari 1
+     * (setelah nomor induk diganti, atau nomor lama formatnya salah).
+     */
+    public static function renumberAll(int $editionId, array $template): int
+    {
+        if (trim((string) ($template['number_base'] ?? '')) === '') {
+            return 0;
+        }
+
+        $key  = self::numberKey($template);
+        $rows = Db::all(
+            'SELECT id FROM certificates WHERE edition_id = ? AND type = ? ORDER BY issued_at, id',
+            [$editionId, (string) $template['type']]
+        );
+
+        Db::transaction(static function () use ($editionId, $key, $rows, $template): void {
+            Db::run('DELETE FROM number_sequences WHERE edition_id = ? AND "key" = ?', [$editionId, $key]);
+            foreach ($rows as $row) {
+                Db::update('certificates', [
+                    'number'      => self::nextNumber($editionId, $template),
+                    'template_id' => (int) $template['id'],
+                    'pdf_cache'   => null,
+                    'updated_at'  => now(),
+                ], 'id = :target_id', ['target_id' => (int) $row['id']]);
+            }
+        });
+
+        return count($rows);
     }
 
     /** Beri nomor ke sertifikat satu template yang belum bernomor (urut terbit). */

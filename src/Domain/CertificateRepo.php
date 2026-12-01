@@ -10,7 +10,7 @@ use Cenim\Core\Numbering;
 
 /**
  * Sertifikat: author, presenter, participant, committee, workshop, award,
- * reviewer, keynote speaker, invited speaker.
+ * reviewer, keynote speaker, invited speaker, moderator.
  *
  * Prinsipnya on-demand: baris sertifikat (beserta kode verifikasinya) dibuat
  * saat pertama kali dibutuhkan — baik oleh author yang mengunduh maupun oleh
@@ -27,12 +27,13 @@ final class CertificateRepo
     public const TYPE_REVIEWER    = 'reviewer';
     public const TYPE_KEYNOTE     = 'keynote';
     public const TYPE_INVITED     = 'invited';
+    public const TYPE_MODERATOR   = 'moderator';
 
     /** Jenis yang diterbitkan manual oleh admin (bukan dari data registrasi/panitia). */
-    public const MANUAL_TYPES = [self::TYPE_AWARD, self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+    public const MANUAL_TYPES = [self::TYPE_AWARD, self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED, self::TYPE_MODERATOR];
 
     /** Jenis manual yang penerimanya ditulis bebas (bukan dipilih dari author). */
-    public const PERSON_TYPES = [self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+    public const PERSON_TYPES = [self::TYPE_REVIEWER, self::TYPE_KEYNOTE, self::TYPE_INVITED, self::TYPE_MODERATOR];
 
     public static function isManual(string $type): bool
     {
@@ -50,7 +51,7 @@ final class CertificateRepo
 
     /** Jenis yang subjeknya wajib diisi saat diterbitkan manual. */
     public const SUBJECT_REQUIRED = [self::TYPE_AUTHOR, self::TYPE_PRESENTER, self::TYPE_COMMITTEE, self::TYPE_WORKSHOP,
-        self::TYPE_AWARD, self::TYPE_KEYNOTE, self::TYPE_INVITED];
+        self::TYPE_AWARD, self::TYPE_KEYNOTE, self::TYPE_INVITED, self::TYPE_MODERATOR];
 
     /** Jenis yang tidak memakai subjek sama sekali. */
     public const SUBJECT_NONE = [self::TYPE_PARTICIPANT, self::TYPE_REVIEWER];
@@ -549,7 +550,7 @@ final class CertificateRepo
         }
 
         if (self::isManual($type)) {
-            return []; // award, reviewer, keynote, invited: diterbitkan manual oleh admin
+            return []; // award, reviewer, keynote, invited, moderator: diterbitkan manual oleh admin
         }
 
         if ($type === self::TYPE_WORKSHOP) {

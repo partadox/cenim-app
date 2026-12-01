@@ -62,6 +62,8 @@ use Cenim\Domain\CertificateRepo;
                             Issued manually with the Issue certificate button (one person or a CSV).
                         <?php elseif ($type === CertificateRepo::TYPE_KEYNOTE): ?>
                             Issued manually with the Issue certificate button; the subject is the title of the speech.
+                        <?php elseif ($type === CertificateRepo::TYPE_MODERATOR): ?>
+                            Issued manually with the Issue certificate button; the subject is the keynote speech or parallel session moderated.
                         <?php elseif ($type === CertificateRepo::TYPE_INVITED): ?>
                             Issued manually with the Issue certificate button; the subject is the workshop or session name.
                         <?php elseif ($type === CertificateRepo::TYPE_PARTICIPANT): ?>

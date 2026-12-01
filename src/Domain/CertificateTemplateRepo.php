@@ -259,6 +259,8 @@ final class CertificateTemplateRepo
                           'lead' => 'with the speech entitled:', 'subject' => 'subject'],
         'invited'     => ['intro' => 'This certificate is proudly awarded to', 'reason' => 'in appreciation of the contribution as', 'role' => 'Invited Speaker',
                           'lead' => 'in the', 'subject' => 'subject'],
+        'moderator'   => ['intro' => 'This certificate is proudly awarded to', 'reason' => 'in appreciation of the contribution as', 'role' => 'Moderator',
+                          'lead' => 'of the', 'subject' => 'subject'],
     ];
 
     private static function styledFields(array $t): array

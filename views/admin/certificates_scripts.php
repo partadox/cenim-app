@@ -86,12 +86,13 @@
         award:       { subject: 'Award title', help: 'e.g. Best Paper Award or Best Presenter (Online). Pick the person from the database (or give paper_id in the CSV) so the paper title appears.', required: true, csv: 'the award title' },
         reviewer:    { subject: null, csv: 'not used' },
         keynote:     { subject: 'Title of the speech', help: 'The title of the keynote speech.', required: true, csv: 'the title of the speech' },
-        invited:     { subject: 'Workshop or session name', help: 'e.g. Computer Vision Workshop or Parallel Session 1 (Physical Room 1).', required: true, csv: 'the workshop or session name' }
+        invited:     { subject: 'Workshop or session name', help: 'e.g. Computer Vision Workshop or Parallel Session 1 (Physical Room 1).', required: true, csv: 'the workshop or session name' },
+        moderator:   { subject: 'Session moderated', help: 'e.g. Keynote Speech 1 or Parallel Session 1, Physical Room 1 (Day 1).', required: true, csv: 'the keynote speech or session moderated' }
     };
     var HINTS = {
         author: 'Author of a paper.', presenter: 'Presenter of a paper.', participant: 'Non-presenter participant.',
         committee: 'Committee member.', workshop: 'Workshop participant.', award: 'Award, e.g. Best Paper or Best Presenter.',
-        reviewer: 'Reviewer of CENIM 2026 papers.', keynote: 'Keynote speaker.', invited: 'Invited speaker of a workshop or a session.'
+        reviewer: 'Reviewer of CENIM 2026 papers.', keynote: 'Keynote speaker.', invited: 'Invited speaker of a workshop or a session.', moderator: 'Moderator of a keynote speech or a parallel session.'
     };
 
     var typeSelect = document.getElementById('issueType');

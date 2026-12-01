@@ -61,6 +61,7 @@ return [
         'reviewer'    => ['label' => 'Reviewer',    'code' => 'REV'],
         'keynote'     => ['label' => 'Keynote Speaker', 'code' => 'KEY'],
         'invited'     => ['label' => 'Invited Speaker', 'code' => 'INV'],
+        'moderator'   => ['label' => 'Moderator',   'code' => 'MOD'],
     ],
 
     // Semua library front-end dari CDN dengan versi terpin.

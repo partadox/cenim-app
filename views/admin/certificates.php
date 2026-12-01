@@ -127,6 +127,9 @@ use Cenim\Domain\CertificateRepo;
         <button type="button" class="btn btn-sm btn-navy ms-2" data-bs-toggle="modal" data-bs-target="#issueModal">
             <i class="fa-solid fa-plus me-1"></i>Issue certificate
         </button>
+        <a href="<?= e(admin_url('certificate-blasts.php')) ?>" class="btn btn-sm btn-outline-secondary">
+            <i class="fa-solid fa-paper-plane me-1"></i>Email blast
+        </a>
         <div class="ms-auto d-flex flex-wrap gap-2">
             <select id="fType" class="form-select form-select-sm" style="width:auto">
                 <option value="">All types</option>

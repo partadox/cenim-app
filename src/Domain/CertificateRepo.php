@@ -745,6 +745,89 @@ final class CertificateRepo
         );
     }
 
+    /**
+     * Sertifikat yang bisa diunduh lewat halaman publik (tab Download) untuk satu
+     * email: diterbitkan dulu bila sudah menjadi haknya (sama seperti di portal:
+     * author/presenter/participant dari paper lunas, panitia, workshop), lalu
+     * semua sertifikat ber-email itu yang belum dicabut dan edisinya sudah rilis.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public static function downloadableForEmail(string $email): array
+    {
+        $email = mb_strtolower(trim($email));
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return [];
+        }
+
+        $released = [];
+        $isReleased = static function (int $editionId) use (&$released): bool {
+            return $released[$editionId] ??= self::isReleased(EditionRepo::find($editionId));
+        };
+
+        foreach (PaperAuthorRepo::papersForEmailAllEditions($email) as $paper) {
+            $editionId = (int) $paper['edition_id'];
+            $person    = PaperAuthorRepo::find((int) $paper['me_id']);
+            if ($person === null || !$isReleased($editionId) || AuthorRepo::isWithdrawn($paper)) {
+                continue;
+            }
+            $registration = RegistrationRepo::findByAuthor((int) $paper['id']);
+            $invoice      = InvoiceRepo::findForAuthor((int) $paper['id']);
+            self::ensureForPerson($editionId, $person, self::eligibleTypesForPerson($editionId, $paper, $person, $registration, $invoice));
+        }
+
+        $committee = [];
+        foreach (CommitteeRepo::forEmailAllEditions($email) as $row) {
+            $committee[(int) $row['edition_id']][] = $row;
+        }
+        foreach ($committee as $editionId => $rows) {
+            if ($isReleased($editionId)) {
+                self::ensureForCommittee($editionId, $rows);
+            }
+        }
+
+        foreach (Db::all('SELECT DISTINCT edition_id FROM workshop_registrations WHERE email = ?', [$email]) as $row) {
+            if ($isReleased((int) $row['edition_id'])) {
+                self::workshopCertificates((int) $row['edition_id'], $email, true);
+            }
+        }
+
+        $rows = Db::all(
+            'SELECT c.*, e.name AS edition_name, e.year AS edition_year
+             FROM certificates c JOIN editions e ON e.id = c.edition_id
+             WHERE LOWER(TRIM(c.recipient_email)) = ? AND c.revoked_at IS NULL
+             ORDER BY e.year DESC, c.type, c.subject_title',
+            [$email]
+        );
+
+        return array_values(array_filter($rows, static fn (array $c): bool => $isReleased((int) $c['edition_id'])));
+    }
+
+    /** Token link unduh publik untuk satu kode (HMAC, tidak bisa ditebak dari kodenya). */
+    public static function linkToken(string $code): string
+    {
+        $file = storage_path('keys/certificate-link.key');
+        if (!is_file($file)) {
+            if (!is_dir(dirname($file))) {
+                @mkdir(dirname($file), 0750, true);
+            }
+            @file_put_contents($file, bin2hex(random_bytes(32)), LOCK_EX);
+            @chmod($file, 0640);
+        }
+        $secret = trim((string) @file_get_contents($file));
+        if ($secret === '') {
+            throw new \RuntimeException('Certificate link key is not available.');
+        }
+
+        return substr(hash_hmac('sha256', mb_strtoupper(trim($code)), $secret), 0, 32);
+    }
+
+    /** Link publik untuk membuka/mengunduh satu sertifikat (tab Download). */
+    public static function downloadUrl(string $code): string
+    {
+        return abs_url('verify.php?view=' . urlencode($code) . '&t=' . self::linkToken($code));
+    }
+
     public static function verifyUrl(string $code): string
     {
         return abs_url('verify.php?code=' . urlencode($code));

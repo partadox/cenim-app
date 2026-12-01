@@ -100,7 +100,7 @@
                         </li>
                     <?php endif; ?>
                     <li>
-                        <a href="<?= e(base_url('verify.php')) ?>">Certificate Verification</a>
+                        <a href="<?= e(base_url('verify.php')) ?>">Certificate</a>
                     </li>
                 </ul>
             </div>
@@ -158,7 +158,7 @@
                                 <?php if ($guideUrl !== null): ?>
                                     <li><a href="<?= e($guideUrl) ?>" target="_blank" rel="noopener" role="menuitem"><i class="fas fa-book-open"></i><span>Portal user guide<small>How to use the conference management system (PDF)</small></span></a></li>
                                 <?php endif; ?>
-                                <li><a href="<?= e(base_url('verify.php')) ?>" role="menuitem"><i class="fas fa-certificate"></i><span>Certificate verification<small>Check a certificate number</small></span></a></li>
+                                <li><a href="<?= e(base_url('verify.php')) ?>" role="menuitem"><i class="fas fa-certificate"></i><span>Certificate<small>Download or verify a certificate</small></span></a></li>
                             </ul>
                         </div>
                         <button type="button" class="icon-btn th-menu-toggle d-lg-none"><i class="far fa-bars"></i></button>

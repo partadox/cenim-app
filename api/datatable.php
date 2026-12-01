@@ -516,6 +516,14 @@ switch ($table) {
                         . '<button type="submit" class="btn btn-sm btn-outline-secondary" title="Restore">'
                         . '<i class="fa-solid fa-rotate-left"></i></button></form>';
                 }
+                if (!$revoked && filter_var(trim((string) ($row['email'] ?? '')), FILTER_VALIDATE_EMAIL) !== false) {
+                    $actions .= '<form method="post" action="' . e(admin_url('certificate-email.php')) . '" class="m-0"'
+                        . ' onsubmit="return confirm(\'Send this certificate by email to ' . e(addslashes((string) $row['email'])) . '?\')">'
+                        . Cenim\Core\Csrf::field()
+                        . '<input type="hidden" name="id" value="' . $id . '">'
+                        . '<button type="submit" class="btn btn-sm btn-outline-secondary" title="Send by email to ' . e((string) $row['email']) . '">'
+                        . '<i class="fa-solid fa-envelope"></i></button></form>';
+                }
                 $actions .= '<button type="button" class="btn btn-sm btn-outline-danger cn-delete-cert" title="Delete"'
                     . ' data-id="' . $id . '" data-code="' . e((string) $row['code']) . '" data-name="' . e((string) $row['recipient_name']) . '">'
                     . '<i class="fa-solid fa-trash"></i></button>';

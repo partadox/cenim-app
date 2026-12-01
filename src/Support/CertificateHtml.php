@@ -44,6 +44,20 @@ final class CertificateHtml
      *   items:array<int,array<string,mixed>>
      * }
      */
+    /** true: gambar disisipkan sebagai data URI (halaman publik tanpa login). */
+    private static bool $inline = false;
+
+    /** Seperti prepare(), untuk halaman publik: gambar disisipkan langsung. */
+    public static function preparePublic(array $certificate): array
+    {
+        self::$inline = true;
+        try {
+            return self::prepare($certificate);
+        } finally {
+            self::$inline = false;
+        }
+    }
+
     public static function prepare(array $certificate): array
     {
         $editionId = (int) $certificate['edition_id'];
@@ -179,7 +193,25 @@ final class CertificateHtml
     /** URL same-origin untuk berkas template (dimuat lewat public/file.php). */
     private static function fileUrl(int $fileId): ?string
     {
-        return $fileId > 0 ? app_url('public/file.php?id=' . $fileId) : null;
+        if ($fileId <= 0) {
+            return null;
+        }
+        if (!self::$inline) {
+            return app_url('public/file.php?id=' . $fileId);
+        }
+
+        $file = \Cenim\Domain\FileRepo::find($fileId);
+        try {
+            $path = $file !== null ? \Cenim\Storage\StorageManager::forFile($file)->localPath($file) : null;
+        } catch (\Throwable) {
+            $path = null;
+        }
+        if ($path === null || !is_file($path)) {
+            return null;
+        }
+
+        return 'data:' . ((string) ($file['mime'] ?? '') ?: (mime_content_type($path) ?: 'image/png'))
+            . ';base64,' . base64_encode((string) file_get_contents($path));
     }
 
     /** Kop surat sebagai data URI untuk kanvas bawaan (template tanpa gambar latar). */

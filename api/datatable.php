@@ -494,7 +494,8 @@ switch ($table) {
                 'state'          => ['select' => 'c.revoked_at', 'searchable' => false],
                 'actions'        => ['select' => 'c.id', 'searchable' => false, 'orderable' => false],
             ],
-            'extra_select'  => ['id' => 'c.id', 'revoke_reason' => 'c.revoke_reason', 'email' => 'c.recipient_email', 'number' => 'c.number'],
+            'extra_select'  => ['id' => 'c.id', 'revoke_reason' => 'c.revoke_reason', 'email' => 'c.recipient_email', 'number' => 'c.number',
+                                'affiliation' => 'c.recipient_affiliation'],
             'where'         => $where,
             'params'        => $params,
             'default_order' => ['issued_at', 'desc'],
@@ -524,6 +525,14 @@ switch ($table) {
                         . '<button type="submit" class="btn btn-sm btn-outline-secondary" title="Send by email to ' . e((string) $row['email']) . '">'
                         . '<i class="fa-solid fa-envelope"></i></button></form>';
                 }
+                $actions .= '<button type="button" class="btn btn-sm btn-outline-secondary cn-edit-cert" title="Edit recipient and subject"'
+                    . ' data-id="' . $id . '" data-code="' . e((string) $row['code']) . '"'
+                    . ' data-type="' . e(Cenim\Domain\CertificateRepo::label((string) $row['type'])) . '"'
+                    . ' data-name="' . e((string) $row['recipient_name']) . '"'
+                    . ' data-affiliation="' . e((string) ($row['affiliation'] ?? '')) . '"'
+                    . ' data-email="' . e((string) ($row['email'] ?? '')) . '"'
+                    . ' data-subject="' . e((string) ($row['subject_title'] ?? '')) . '">'
+                    . '<i class="fa-solid fa-pen"></i></button>';
                 $actions .= '<button type="button" class="btn btn-sm btn-outline-danger cn-delete-cert" title="Delete"'
                     . ' data-id="' . $id . '" data-code="' . e((string) $row['code']) . '" data-name="' . e((string) $row['recipient_name']) . '">'
                     . '<i class="fa-solid fa-trash"></i></button>';

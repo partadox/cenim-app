@@ -257,6 +257,38 @@ use Cenim\Domain\CertificateRepo;
     </div>
 </div>
 
+<!-- Modal edit -->
+<div class="modal fade" id="editCertModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="<?= e(admin_url('certificate-edit.php')) ?>">
+            <?= Csrf::field() ?>
+            <input type="hidden" name="id" id="editCertId">
+            <div class="modal-header">
+                <h5 class="modal-title" style="font-size:15px">Edit certificate <span id="editCertCode"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="font-size:13px">
+                <div class="text-muted mb-2" id="editCertType" style="font-size:12px"></div>
+                <label class="form-label" for="editCertName">Recipient name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm mb-2" id="editCertName" name="name" maxlength="190" required>
+                <label class="form-label" for="editCertAffiliation">Affiliation</label>
+                <input type="text" class="form-control form-control-sm mb-2" id="editCertAffiliation" name="affiliation" maxlength="255">
+                <label class="form-label" for="editCertEmail">Email</label>
+                <input type="email" class="form-control form-control-sm mb-2" id="editCertEmail" name="email" maxlength="190">
+                <label class="form-label" for="editCertSubject">Subject <span class="text-muted">(paper title, award, role, workshop or speech title)</span></label>
+                <textarea class="form-control form-control-sm" id="editCertSubject" name="subject" rows="3" maxlength="500"></textarea>
+                <div class="text-muted mt-2" style="font-size:11.5px">
+                    Only this certificate changes; the code and number stay the same. The author or committee data it came from is not changed.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-navy btn-sm"><i class="fa-solid fa-floppy-disk me-1"></i>Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal hapus -->
 <div class="modal fade" id="deleteCertModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

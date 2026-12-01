@@ -56,6 +56,18 @@
     });
 
     document.querySelector('#certificatesTable tbody')?.addEventListener('click', function (event) {
+        var edit = event.target.closest('.cn-edit-cert');
+        if (edit) {
+            document.getElementById('editCertId').value = edit.dataset.id;
+            document.getElementById('editCertCode').textContent = edit.dataset.code;
+            document.getElementById('editCertType').textContent = edit.dataset.type;
+            document.getElementById('editCertName').value = edit.dataset.name || '';
+            document.getElementById('editCertAffiliation').value = edit.dataset.affiliation || '';
+            document.getElementById('editCertEmail').value = edit.dataset.email || '';
+            document.getElementById('editCertSubject').value = edit.dataset.subject || '';
+            new bootstrap.Modal(document.getElementById('editCertModal')).show();
+            return;
+        }
         var button = event.target.closest('.cn-delete-cert');
         if (!button) { return; }
         document.getElementById('deleteCertId').value = button.dataset.id;

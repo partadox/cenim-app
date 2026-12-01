@@ -753,6 +753,36 @@ final class CertificateRepo
         ]);
     }
 
+    /**
+     * Ubah data penerima & subjek satu sertifikat (koreksi admin). Hanya baris
+     * sertifikat yang berubah, bukan data author/panitia asalnya. Kode dan nomor tetap.
+     */
+    public static function updateDetails(int $id, string $name, ?string $affiliation, ?string $email, ?string $subject, string $actor = 'admin'): void
+    {
+        $before = self::find($id);
+        $email  = trim((string) $email);
+
+        Db::update('certificates', [
+            'recipient_name'        => mb_substr(trim($name), 0, 190),
+            'recipient_affiliation' => self::nullableText($affiliation, 255),
+            'recipient_email'       => filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? mb_substr($email, 0, 190) : null,
+            'subject_title'         => self::nullableText($subject, 500),
+            'pdf_cache'             => null,
+            'updated_at'            => now(),
+        ], 'id = :target_id', ['target_id' => $id]);
+
+        Audit::log('certificate.edited', [
+            'actor_type'  => 'admin',
+            'actor_id'    => $actor,
+            'target_type' => 'certificate',
+            'target_id'   => $id,
+            'meta'        => ['code' => $before['code'] ?? null, 'before' => [
+                'name' => $before['recipient_name'] ?? null, 'affiliation' => $before['recipient_affiliation'] ?? null,
+                'email' => $before['recipient_email'] ?? null, 'subject' => $before['subject_title'] ?? null,
+            ]],
+        ]);
+    }
+
     /** Hapus sertifikat (link verifikasinya ikut tidak berlaku). */
     public static function delete(int $id, string $actor = 'admin'): void
     {

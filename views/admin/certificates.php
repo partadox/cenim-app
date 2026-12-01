@@ -57,15 +57,17 @@ use Cenim\Domain\CertificateRepo;
                         <?php if ($type === CertificateRepo::TYPE_COMMITTEE): ?>
                             From the committee list (<?= e((string) $committee) ?> member(s)) — no payment required.
                         <?php elseif ($type === CertificateRepo::TYPE_AWARD): ?>
-                            Issued manually per recipient using the form below.
+                            Issued manually with the Issue certificate button (one person or a CSV).
                         <?php elseif ($type === CertificateRepo::TYPE_REVIEWER): ?>
-                            Issued manually for reviewers (one by one or a pasted list) using the form below.
+                            Issued manually with the Issue certificate button (one person or a CSV).
                         <?php elseif ($type === CertificateRepo::TYPE_KEYNOTE): ?>
-                            Issued manually for keynote speakers; the subject is the title of the speech.
+                            Issued manually with the Issue certificate button; the subject is the title of the speech.
                         <?php elseif ($type === CertificateRepo::TYPE_INVITED): ?>
-                            Issued manually for invited speakers of a workshop or session; the subject is the workshop or session name.
+                            Issued manually with the Issue certificate button; the subject is the workshop or session name.
                         <?php elseif ($type === CertificateRepo::TYPE_PARTICIPANT): ?>
                             Author marked as presenter of a paid non-presenter registration.
+                        <?php elseif ($type === CertificateRepo::TYPE_WORKSHOP): ?>
+                            Everyone registered for a workshop (Admin → Workshops), one certificate per workshop.
                         <?php elseif ($type === CertificateRepo::TYPE_PRESENTER): ?>
                             Authors marked as presenter of a paid registration.
                         <?php else: ?>
